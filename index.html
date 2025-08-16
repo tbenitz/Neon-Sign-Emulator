@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Neon Sign — Single File (Flicker + Glow)</title>
+<style>
+  :root{
+    --tube:#00e5ff;          /* neon color */
+    --bg1:#070a12;           /* background gradient inner */
+    --bg2:#020409;           /* background gradient outer */
+    --fs:14vmin;             /* font size */
+    --pad:24px;              /* control panel padding */
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    margin:0;
+    background:
+      radial-gradient(1200px 800px at 70% 20%, var(--bg1), transparent 60%),
+      radial-gradient(900px 700px at 20% 80%, #0b1024, transparent 55%),
+      linear-gradient(#05070f, var(--bg2));
+    color:#e6f7ff;
+    font-family: system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif;
+    display:grid;
+    grid-template-rows: auto 1fr;
+    overflow:hidden;
+  }
+
+  /* Subtle wall texture / vignette */
+  .wall-noise::before{
+    content:"";
+    position:fixed; inset:0;
+    background:
+      radial-gradient(1200px 800px at 50% 50%, transparent, rgba(0,0,0,.5)),
+      repeating-linear-gradient(0deg, rgba(255,255,255,.02) 0 2px, transparent 2px 4px);
+    pointer-events:none;
+    mix-blend-mode:overlay;
+  }
+
+  /* Control panel */
+  .panel{
+    display:flex; align-items:center; gap:12px;
+    padding:var(--pad);
+    color:#cfe9ff;
+    background:linear-gradient(180deg, rgba(255,255,255,.06), rgba(255,255,255,.02));
+    border-bottom:1px solid rgba(255,255,255,.1);
+    backdrop-filter: blur(6px);
+  }
+  .panel label{font-size:14px; opacity:.9}
+  .panel input[type="text"]{
+    width:min(520px, 62vw);
+    padding:10px 12px; border-radius:10px; border:1px solid rgba(255,255,255,.2);
+    background:rgba(255,255,255,.06); color:#fff; outline:none;
+  }
+  .panel input[type="color"]{
+    width:42px; height:34px; border:none; background:transparent; padding:0; cursor:pointer;
+  }
+  .panel input[type="range"]{ width:160px }
+  .panel .sep{width:1px;height:28px;background:rgba(255,255,255,.18); margin:0 4px}
+
+  .wrap{
+    position:relative;
+    display:grid; place-items:center;
+    padding:24px;
+  }
+
+  /* The sign container */
+  .sign{
+    line-height:1;
+    letter-spacing:.08em;
+    font-weight:800;
+    font-stretch: expanded;
+    text-transform:uppercase;
+    user-select:none;
+    font-size:var(--fs);
+    position:relative;
+    filter: saturate(1.15);
+    /* tube color as base text */
+    color:var(--tube);
+    /* persistent base glow (doesn't fully turn off on flicker dips) */
+    text-shadow:
+      0 0 1px #fff,
+      0 0 2px #fff,
+      0 0 5px var(--tube),
+      0 0 10px var(--tube),
+      0 0 20px var(--tube),
+      0 0 35px var(--tube);
+  }
+  /* Extra aura via pseudo layer to intensify glow */
+  .sign::after{
+    content: attr(data-text);
+    position:absolute; inset:0;
+    color:var(--tube);
+    filter: blur(6px);
+    opacity:.9;
+    z-index:-1;
+    text-shadow:
+      0 0 10px var(--tube),
+      0 0 20px var(--tube),
+      0 0 40px var(--tube),
+      0 0 80px var(--tube);
+    pointer-events:none;
+  }
+
+  /* Each letter gets its own flicker */
+  .l{
+    display:inline-block;
+    position:relative;
+    will-change: opacity, filter, text-shadow;
+    animation: flicker var(--d, 2.2s) infinite steps(30, end);
+    animation-delay: var(--del, 0s);
+  }
+
+  /* Gentle whole-sign throb to breathe the glow */
+  .throb{
+    animation: throb 3.8s ease-in-out infinite;
+  }
+
+  @keyframes throb{
+    0%,100%{ filter: saturate(1.15) brightness(1); }
+    50%{ filter: saturate(1.25) brightness(1.05); }
+  }
+
+  /* Flicker: occasional dips + micro-blips */
+  @keyframes flicker{
+    0%   { opacity:.98; text-shadow: inherit; }
+    3%   { opacity:.55; text-shadow: 0 0 2px #aef, 0 0 4px var(--tube); }
+    4%   { opacity:1;   }
+    6%   { opacity:.35; text-shadow: 0 0 1px #9df, 0 0 2px var(--tube); }
+    7%   { opacity:.95; }
+    9%   { opacity:.6;  }
+    10%  { opacity:1;   }
+    50%  { opacity:.98; }
+    52%  { opacity:.75; }
+    53%  { opacity:1;   }
+    90%  { opacity:.92; }
+    92%  { opacity:.5;  }
+    93%  { opacity:1;   }
+    100% { opacity:.98; }
+  }
+
+  /* When flicker is disabled, freeze letters at full glow */
+  .no-flicker .l{ animation:none !important; opacity:1; }
+
+  /* Reduced motion accessibility */
+  @media (prefers-reduced-motion: reduce){
+    .l, .throb{ animation: none !important; }
+  }
+
+  /* Helpful hint */
+  .hint{
+    position:fixed; bottom:12px; left:50%; transform:translateX(-50%);
+    font-size:12px; letter-spacing:.04em; color:#bde9ff;
+    opacity:.7; padding:6px 10px; border-radius:999px;
+    background:rgba(0,0,0,.25); border:1px solid rgba(255,255,255,.18)
+  }
+
+  /* Responsiveness */
+  @media (max-width:720px){
+    :root{ --pad:14px }
+    .panel{ gap:8px; flex-wrap:wrap }
+    .panel label{ width:100%; margin-top:6px }
+    .panel input[type="text"]{ width:100% }
+  }
+</style>
+</head>
+<body class="wall-noise">
+  <div class="panel" role="region" aria-label="Neon controls">
+    <label>
+      Text
+      <input id="txt" type="text" value="OPEN 24/7" aria-label="Neon text"/>
+    </label>
+    <span class="sep" aria-hidden="true"></span>
+    <label title="Neon color">
+      Color <input id="color" type="color" value="#00e5ff" aria-label="Pick neon color">
+    </label>
+    <label title="Size">
+      Size <input id="size" type="range" min="28" max="200" value="120" aria-label="Font size">
+    </label>
+    <label title="Flicker">
+      <input id="flick" type="checkbox" checked aria-label="Flicker on/off"> Flicker
+    </label>
+  </div>
+
+  <div class="wrap">
+    <div id="sign" class="sign throb" data-text="OPEN 24/7" aria-live="polite" aria-label="Neon sign"></div>
+  </div>
+
+  <div class="hint">Tip: type text above • press <b>F</b> to toggle flicker • use the color & size controls</div>
+
+<script>
+(function(){
+  const elSign = document.getElementById('sign');
+  const elTxt  = document.getElementById('txt');
+  const elColor= document.getElementById('color');
+  const elSize = document.getElementById('size');
+  const elFlick= document.getElementById('flick');
+  const root   = document.documentElement;
+
+  // If user prefers reduced motion, disable flicker by default
+  try{
+    if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches){
+      elFlick.checked = false;
+      document.body.classList.add('no-flicker');
+    }
+  }catch(e){ /* ignore */ }
+
+  function splitToLetters(text){
+    // Clear
+    elSign.textContent = '';
+    elSign.dataset.text = text;
+    // Build spans per character with randomized animation timing
+    for (let i=0; i<text.length; i++){
+      const ch = text[i];
+      if (ch === '\n'){
+        elSign.appendChild(document.createElement('br'));
+        continue;
+      }
+      const s = document.createElement('span');
+      s.className = 'l';
+      s.textContent = ch === ' ' ? '\u00A0' : ch;
+      // random duration 1.6s–3.2s and delay 0–1.8s
+      const dur = (1.6 + Math.random()*1.6).toFixed(2) + 's';
+      const del = (Math.random()*1.8).toFixed(2) + 's';
+      s.style.setProperty('--d', dur);
+      s.style.setProperty('--del', del);
+      elSign.appendChild(s);
+    }
+  }
+
+  function updateFromInputs(){
+    const text = elTxt.value.trim() === '' ? ' ' : elTxt.value;
+    splitToLetters(text);
+    root.style.setProperty('--tube', elColor.value);
+    // Map slider px to vmin-friendly clamp for consistent look
+    const px = Number(elSize.value);
+    // Use min() so huge phones still cap nicely
+    elSign.style.fontSize = `min(${px}px, 20vmin)`;
+  }
+
+  // Events
+  elTxt.addEventListener('input', updateFromInputs);
+  elColor.addEventListener('input', () => root.style.setProperty('--tube', elColor.value));
+  elSize.addEventListener('input', () => {
+    const px = Number(elSize.value);
+    elSign.style.fontSize = `min(${px}px, 20vmin)`;
+  });
+  elFlick.addEventListener('change', () => {
+    document.body.classList.toggle('no-flicker', !elFlick.checked);
+  });
+
+  // Keyboard shortcut: F toggles flicker
+  addEventListener('keydown', (e)=>{
+    if (e.key === 'f' || e.key === 'F'){
+      elFlick.checked = !elFlick.checked;
+      document.body.classList.toggle('no-flicker', !elFlick.checked);
+    }
+  });
+
+  // Initialize
+  updateFromInputs();
+})();
+</script>
+</body>
+</html>
